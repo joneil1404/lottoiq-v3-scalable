@@ -13,8 +13,19 @@ import type { Draw, WindowOption } from './types/lottery';
 import { HeatMap } from './components/HeatMap';
 import { MetricCard } from './components/MetricCard';
 import { TicketBuilder } from './components/TicketBuilder';
+import { HistoricalReplay } from './components/HistoricalReplay';
+import { megaMillionsRulePeriods } from './config/gameRules';
+import { calculateNormalizedFrequency } from './analytics/normalizedFrequency';
+import { NormalizedHeatMap } from './components/NormalizedHeatMap';
 
-type View = 'dashboard' | 'heat' | 'trends' | 'matrix' | 'ticket' | 'stats';
+type View =
+  | 'dashboard'
+  | 'heat'
+  | 'trends'
+  | 'matrix'
+  | 'replay'
+  | 'ticket'
+  | 'stats';
 
 export default function App() {
   const [gameId, setGameId] = useState(defaultGame.id);
@@ -22,6 +33,7 @@ export default function App() {
   const [windowOption, setWindowOption] = useState<WindowOption>('365');
   const [view, setView] = useState<View>('dashboard');
   const [selectedNumber, setSelectedNumber] = useState<number>();
+  const [replayDraws, setReplayDraws] = useState<Draw[] | null>(null);
   const [status, setStatus] = useState('Loading official results…');
 
   const game = games.find((item) => item.id === gameId) ?? defaultGame;
@@ -105,6 +117,7 @@ export default function App() {
             ['heat', 'Heat Map'],
             ['trends', 'Trends'],
             ['matrix', 'Matrix Lab'],
+            ['replay', 'Historical Replay'],
             ['ticket', 'Ticket Lab'],
             ['stats', 'Statistics'],
           ] as Array<[View, string]>
@@ -265,6 +278,90 @@ export default function App() {
               ))}
             </div>
           </section>
+        )}
+
+        {view === 'replay' && (
+          <div className="replay-layout">
+            <HistoricalReplay
+              draws={draws}
+              onChange={setReplayDraws}
+            />
+
+            <div className="panel">
+              <h2>Historical Heat Map</h2>
+
+              <p className="muted">
+                Number frequencies through the selected drawing date.
+              </p>
+
+              <HeatMap
+                metrics={getNumberMetrics(replayDraws ?? draws, game)}
+                onSelect={setSelectedNumber}
+                selected={selectedNumber}
+              />
+            </div>
+            <div className="panel">
+              <h2>Normalized Historical Heat Map</h2>
+
+              <p className="muted">
+                Colors represent actual appearances relative to expected
+                appearances under the rules in effect at each drawing.
+              </p>
+
+              <NormalizedHeatMap
+                metrics={calculateNormalizedFrequency(
+                  replayDraws ?? draws,
+                  megaMillionsRulePeriods,
+                  1,
+                  70
+                )}
+              />
+            </div>
+            <div className="panel">
+              <h2>Normalized Frequency Validation</h2>
+
+              <p className="muted">
+                Actual appearances compared with expected appearances
+                under the historical lottery rules.
+              </p>
+
+              <table style={{ width: '100%', textAlign: 'left' }}>
+                <thead>
+                  <tr>
+                    <th>Number</th>
+                    <th>Actual</th>
+                    <th>Eligible</th>
+                    <th>Expected</th>
+                    <th>Index</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {calculateNormalizedFrequency(
+                    replayDraws ?? draws,
+                    megaMillionsRulePeriods,
+                    1,
+                    70
+                  )
+                    .filter((metric) =>
+                      [2, 48, 56, 65, 70].includes(metric.number)
+                    )
+                    .map((metric) => (
+                      <tr key={metric.number}>
+                        <td>{metric.number}</td>
+                        <td>{metric.actualHits}</td>
+                        <td>{metric.eligibleDraws}</td>
+                        <td>{metric.expectedHits.toFixed(2)}</td>
+                        <td>
+                          {metric.performanceIndex === null
+                            ? 'N/A'
+                            : metric.performanceIndex.toFixed(2)}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
 
         {view === 'ticket' && <TicketBuilder game={game} metrics={metrics} />}
